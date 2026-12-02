@@ -13,6 +13,8 @@ const selected = new Set();
 let settings;
 let bar;
 let preview;
+let composer;
+let syncPreview;
 let armed = null;
 let request = null;
 let currentType;
@@ -71,6 +73,8 @@ function render() {
         preview.append(element('div', 'sseukssak-preview-item', `[${entry.body}]`));
     }
     preview.hidden = !preview.childElementCount;
+    composer.classList.toggle('sseukssak-has-preview', !preview.hidden);
+    syncPreview();
 }
 
 async function manage() {
@@ -248,40 +252,70 @@ jQuery(() => {
     const content = element('div', 'sseukssak-content');
     content.append(manager, element('div', 'sseukssak-toggles'));
     bar.append(content, collapse);
-    // Anchor immediately after history, above the entire input/extension region.
-    const chatPanel = document.getElementById('chat');
-    const anchor = chatPanel || form;
-    const placeBar = () => {
-        if (chatPanel) {
-            if (chatPanel.nextElementSibling !== bar) chatPanel.after(bar);
-        } else if (form.previousElementSibling !== bar) form.before(bar);
+    // Share one themed surface with OOC Chat inside the normal composer region.
+    const stack = element('div', 'sseukssak-stack');
+    stack.append(bar);
+    const inputRegion = form.parentElement;
+    inputRegion.prepend(stack);
+    const joinOocBar = () => {
+        const ooc = document.getElementById('ooc-chat-container');
+        if (ooc && ooc.parentElement !== stack) stack.append(ooc);
     };
-    placeBar();
-    // Extensions may insert their bars later during startup or chat changes.
-    const placementObserver = new MutationObserver(placeBar);
-    placementObserver.observe(anchor.parentElement, { childList: true });
-    // Overlay occupies reserved textarea padding without changing its value or parent.
+    joinOocBar();
+    const placementObserver = new MutationObserver(joinOocBar);
+    placementObserver.observe(inputRegion, { childList: true });
+    // Keep the native textarea, caret and value, and extend its visual surface below it.
+    composer = element('div', 'sseukssak-composer');
+    input.before(composer);
+    composer.append(input);
+    const mirror = element('div', 'sseukssak-mirror');
+    mirror.setAttribute('aria-hidden', 'true');
+    const mirrorContent = element('div', 'sseukssak-mirror-content');
+    const mirrorInput = element('div', 'sseukssak-mirror-input');
     preview = element('div', 'sseukssak-preview');
-    preview.setAttribute('aria-label', '선택한 주입문 미리보기');
-    input.parentElement.append(preview);
-    input.parentElement.classList.add('sseukssak-input-host');
-    const observer = new ResizeObserver(() => {
-        input.style.setProperty('--sseukssak-preview-height', `${preview.hidden ? 0 : preview.offsetHeight}px`);
-        preview.style.left = `${input.offsetLeft}px`;
-        preview.style.width = `${input.offsetWidth}px`;
-        preview.style.top = `${input.offsetTop + input.offsetHeight - preview.offsetHeight}px`;
-    });
-    observer.observe(preview);
-    observer.observe(input);
-    input.classList.add('sseukssak-input');
+    mirrorContent.append(mirrorInput, preview);
+    mirror.append(mirrorContent);
+    composer.append(mirror);
+    syncPreview = () => {
+        mirror.hidden = preview.hidden;
+        if (preview.hidden) {
+            input.style.removeProperty('--sseukssak-preview-space');
+            return;
+        }
+        const style = getComputedStyle(input);
+        mirror.style.font = style.font;
+        mirror.style.lineHeight = style.lineHeight;
+        mirror.style.letterSpacing = style.letterSpacing;
+        mirror.style.color = style.color;
+        mirror.style.padding = `${style.paddingTop} ${style.paddingRight} 0 ${style.paddingLeft}`;
+        mirror.style.left = `${input.offsetLeft + input.clientLeft}px`;
+        mirror.style.top = `${input.offsetTop + input.clientTop}px`;
+        mirror.style.width = `${input.clientWidth}px`;
+        mirror.style.height = `${input.clientHeight}px`;
+        mirrorInput.textContent = input.value.endsWith('\n') ? `${input.value}\u200b` : input.value;
+        mirrorInput.hidden = !input.value;
+        preview.style.marginTop = input.value ? '1lh' : '0';
+        input.style.setProperty('--sseukssak-preview-space', `${preview.offsetHeight + (input.value ? parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2 : 0)}px`);
+        // Padding can grow field-sizing without changing the content-box size.
+        mirror.style.height = `${input.clientHeight}px`;
+        mirrorContent.style.transform = `translateY(${-input.scrollTop}px)`;
+    };
+    input.addEventListener('input', syncPreview);
+    input.addEventListener('scroll', syncPreview);
+    new ResizeObserver(syncPreview).observe(input, { box: 'border-box' });
+    const themeObserver = new MutationObserver(syncPreview);
+    themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
 
     document.addEventListener('click', event => {
         if (!(event.target instanceof Element)) return;
         if (event.target.closest('#send_but')) onSend(event);
+        else if (event.target.closest('#ooc-chat-send') && document.getElementById('ooc-chat-input')?.value.trim()) arm();
         else if (event.target.closest('#option_regenerate, #option_continue, #mes_continue, .last_mes .swipe_right')) arm();
     }, true);
     document.addEventListener('keydown', event => {
         if (event.target === input && event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && shouldSendOnEnter()) onSend(event);
+        if (event.target.id === 'ooc-chat-input' && event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.repeat && event.target.value.trim()) arm();
     }, true);
     eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
         if (!dryRun) currentType = type;
