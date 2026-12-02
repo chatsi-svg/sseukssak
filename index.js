@@ -9,7 +9,7 @@ import { SWIPE_STATE } from '../../../constants.js';
 import { bracketPrompts } from './prompt.js';
 
 const KEY = 'sseukssak';
-const selected = new Set();
+const selected = new Map();
 let settings;
 let bar;
 let preview;
@@ -25,7 +25,7 @@ function save() {
 }
 
 function entriesSelected() {
-    return [...selected].map(id => settings.entries.find(entry => entry.id === id)).filter(Boolean);
+    return [...selected.keys()].map(id => settings.entries.find(entry => entry.id === id)).filter(Boolean);
 }
 
 function element(tag, className, text) {
@@ -53,12 +53,18 @@ function render() {
     buttons.replaceChildren();
     for (const entry of settings.entries) {
         const toggle = button(entry.label, null, () => {
-            if (selected.has(entry.id)) selected.delete(entry.id);
-            else selected.add(entry.id);
+            const mode = selected.get(entry.id)?.mode;
+            if (mode === 'continuous') selected.delete(entry.id);
+            else selected.set(entry.id, { mode: mode === 'once' ? 'continuous' : 'once' });
             render();
         });
+        const mode = selected.get(entry.id)?.mode || 'off';
+        const modeLabel = { off: '꺼짐', once: '이번 한 번', continuous: '연속 주입' }[mode];
+        toggle.title = `${entry.label} · ${modeLabel}`;
+        toggle.setAttribute('aria-description', modeLabel);
         toggle.setAttribute('aria-pressed', String(selected.has(entry.id)));
         toggle.classList.toggle('sseukssak-active', selected.has(entry.id));
+        toggle.classList.toggle('sseukssak-continuous', mode === 'continuous');
         toggle.disabled = Boolean(request?.intercepted && (is_send_press || is_group_generating || emptySending));
         buttons.append(toggle);
     }
@@ -161,8 +167,8 @@ async function manage() {
     await callGenericPopup(root, POPUP_TYPE.TEXT, '', { wide: true, allowVerticalScrolling: true });
 }
 
-function arm() {
-    if (!selected.size || is_send_press || is_group_generating || emptySending) return;
+function arm({ generationStarted = false } = {}) {
+    if (!selected.size || emptySending || (!generationStarted && (is_send_press || is_group_generating))) return;
     request = null;
     const token = {};
     armed = token;
@@ -302,16 +308,19 @@ jQuery(() => {
         }
         if (event.target.closest('#send_but')) onSend(event);
         else if (event.target.closest('#ooc-chat-send') && document.getElementById('ooc-chat-input')?.value.trim()) arm();
-        else if (event.target.closest('#option_regenerate, #option_continue, #mes_continue, .last_mes .swipe_right')) arm();
+        else if (event.target.closest('#option_regenerate, #option_continue, #mes_continue')) arm();
     }, true);
     document.addEventListener('keydown', event => {
         if (event.target === input && event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && shouldSendOnEnter()) onSend(event);
         if (event.target.id === 'ooc-chat-input' && event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.repeat && event.target.value.trim()) arm();
     }, true);
+    eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
+        if (!dryRun && !options?.automatic_trigger && ['swipe', 'regenerate'].includes(type)) arm({ generationStarted: true });
+    });
     eventSource.on(event_types.GENERATION_AFTER_COMMANDS, (type, options, dryRun) => {
         if (dryRun || !armed || !allowedTypes.has(type)) return;
         armed = null;
-        request = { type, suffix: bracketPrompts(entriesSelected()), ids: [...selected], intercepted: false };
+        request = { type, suffix: bracketPrompts(entriesSelected()), activations: [...selected], intercepted: false };
         render();
     });
     eventSource.on(event_types.GENERATE_AFTER_DATA, (data, dryRun) => {
@@ -322,7 +331,9 @@ jQuery(() => {
                 : message.content || '').join('\n')
             : String(data.prompt ?? data.input ?? '');
         if (!promptText.includes(request.suffix)) return;
-        for (const id of request.ids) selected.delete(id);
+        for (const [id, state] of request.activations) {
+            if (state.mode === 'once' && selected.get(id) === state) selected.delete(id);
+        }
         request = null;
         render();
     });
