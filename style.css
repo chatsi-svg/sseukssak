@@ -115,8 +115,10 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
 .sseukssak-toggles { flex: 1; flex-wrap: wrap; min-width: 0; }
 .sseukssak-button { margin: 0; width: auto; flex: 0 0 auto; min-height: 28px; }
 .sseukssak-toggles .sseukssak-button {
+    position: relative;
     max-width: 100%;
     padding-inline: 6px;
+    padding-inline-start: 12px;
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 24%, var(--SmartThemeBorderColor));
     overflow-wrap: anywhere;
@@ -128,6 +130,19 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
     opacity: 1;
     transition: background-color .12s ease, border-color .12s ease, box-shadow .12s ease;
 }
+.sseukssak-toggles .sseukssak-button::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    transform: translateY(-50%);
+    border-radius: 50%;
+    background: #ef4444;
+    opacity: 0;
+    pointer-events: none;
+}
 .sseukssak-toggles .sseukssak-button:hover {
     border-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 65%, var(--SmartThemeBodyColor));
 }
@@ -135,12 +150,9 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
     background-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 30%, var(--SmartThemeBlurTintColor));
     border-color: var(--SmartThemeQuoteColor);
     color: var(--SmartThemeBodyColor);
-    box-shadow: inset 3px 0 0 var(--SmartThemeQuoteColor), inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeQuoteColor) 40%, transparent);
 }
-.sseukssak-toggles .sseukssak-button.sseukssak-continuous {
-    background-color: color-mix(in srgb, var(--SmartThemeUnderlineColor, var(--SmartThemeEmColor)) 55%, var(--SmartThemeBlurTintColor));
-    border-color: var(--SmartThemeUnderlineColor, var(--SmartThemeEmColor));
-    box-shadow: inset 3px 0 0 var(--SmartThemeUnderlineColor, var(--SmartThemeEmColor)), inset 0 0 0 1px var(--SmartThemeUnderlineColor, var(--SmartThemeEmColor));
+.sseukssak-toggles .sseukssak-button.sseukssak-continuous::before {
+    opacity: 1;
 }
 .sseukssak-toggles .sseukssak-button:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor);
