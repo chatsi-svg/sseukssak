@@ -50,8 +50,8 @@ function button(label, icon, action) {
 
 function render() {
     bar.classList.toggle('sseukssak-collapsed', settings.collapsed);
-    bar.querySelector('.sseukssak-content').hidden = settings.collapsed;
     const buttons = bar.querySelector('.sseukssak-toggles');
+    buttons.hidden = settings.collapsed;
     buttons.replaceChildren();
     for (const entry of settings.entries) {
         const toggle = button(entry.label, null, () => {
@@ -252,20 +252,34 @@ jQuery(() => {
     collapse.classList.add('sseukssak-collapse');
     const content = element('div', 'sseukssak-content');
     content.append(manager, element('div', 'sseukssak-toggles'));
-    bar.append(content, collapse);
+    bar.append(collapse, content);
     // Share one themed surface with OOC Chat inside the normal composer region.
     const stack = element('div', 'sseukssak-stack');
     stack.append(bar);
     const inputRegion = form.parentElement;
     if (getComputedStyle(inputRegion).position === 'static') inputRegion.classList.add('sseukssak-dock-host');
     inputRegion.prepend(stack);
+    const positionDock = () => {
+        const regionBox = inputRegion.getBoundingClientRect();
+        const formBox = form.getBoundingClientRect();
+        stack.style.setProperty('--sseukssak-dock-top', `${formBox.top - regionBox.top - inputRegion.clientTop + inputRegion.scrollTop}px`);
+        stack.style.setProperty('--sseukssak-dock-left', `${formBox.left - regionBox.left - inputRegion.clientLeft + inputRegion.scrollLeft}px`);
+        stack.style.setProperty('--sseukssak-dock-width', `${formBox.width}px`);
+    };
     const joinOocBar = () => {
         const ooc = document.getElementById('ooc-chat-container');
         if (ooc && ooc.parentElement !== stack) stack.append(ooc);
+        positionDock();
     };
     joinOocBar();
     const placementObserver = new MutationObserver(joinOocBar);
     placementObserver.observe(inputRegion, { childList: true });
+    const dockResizeObserver = new ResizeObserver(positionDock);
+    dockResizeObserver.observe(inputRegion);
+    dockResizeObserver.observe(form);
+    const dockStyleObserver = new MutationObserver(positionDock);
+    dockStyleObserver.observe(form, { attributes: true, attributeFilter: ['style', 'class'] });
+    dockStyleObserver.observe(inputRegion, { attributes: true, attributeFilter: ['style', 'class'] });
     // Keep the native textarea, caret and value, and extend its visual surface below it.
     composer = input.parentElement;
     composer.classList.add('sseukssak-input-host');
@@ -310,6 +324,9 @@ jQuery(() => {
 
     document.addEventListener('click', event => {
         if (!(event.target instanceof Element)) return;
+        if (event.target.closest('#ooc-chat-label') && document.getElementById('ooc-chat-container')?.classList.contains('ooc-chat-collapsed')) {
+            document.getElementById('ooc-chat-collapse')?.click();
+        }
         if (event.target.closest('#send_but')) onSend(event);
         else if (event.target.closest('#ooc-chat-send') && document.getElementById('ooc-chat-input')?.value.trim()) arm();
         else if (event.target.closest('#option_regenerate, #option_continue, #mes_continue, .last_mes .swipe_right')) arm();
