@@ -135,7 +135,9 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
 .sseukssak-preview {
     box-sizing: border-box;
     font: inherit;
-    color: var(--SmartThemeQuoteColor);
+    font-size: calc(1em - 2px);
+    color: inherit;
+    opacity: .65;
     background: transparent;
     border: 0;
     border-radius: 0;
