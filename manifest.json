@@ -6,6 +6,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "Sseukssak",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "generate_interceptor": "sseukssakIntercept"
 }
