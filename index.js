@@ -231,7 +231,7 @@ jQuery(() => {
     });
     collapse.classList.add('sseukssak-collapse');
     bar.append(manager, element('div', 'sseukssak-toggles'), collapse);
-    form.after(bar);
+    form.before(bar);
     // Overlay occupies reserved textarea padding without changing its value or parent.
     preview = element('div', 'sseukssak-preview');
     preview.setAttribute('aria-label', '선택한 주입문 미리보기');
