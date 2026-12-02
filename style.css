@@ -4,13 +4,9 @@
     gap: 4px;
 }
 .sseukssak-stack {
-    position: absolute;
-    top: var(--sseukssak-dock-top, 0px);
-    left: var(--sseukssak-dock-left, 0px);
-    transform: translateY(-100%);
     box-sizing: border-box;
     flex: 0 0 auto;
-    width: var(--sseukssak-dock-width, 100%);
+    width: 100%;
     color: var(--SmartThemeBodyColor);
     background: transparent;
     border: 1px solid var(--SmartThemeBorderColor);
@@ -20,7 +16,6 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
 }
-.sseukssak-dock-host { position: relative; }
 .sseukssak-stack > #ooc-chat-container,
 body.no-blur .sseukssak-stack > #ooc-chat-container {
     display: flex;
