@@ -49,6 +49,7 @@ function button(label, icon, action) {
 }
 
 function render() {
+    bar.classList.toggle('sseukssak-collapsed', settings.collapsed);
     bar.querySelector('.sseukssak-content').hidden = settings.collapsed;
     const buttons = bar.querySelector('.sseukssak-toggles');
     buttons.replaceChildren();
@@ -256,6 +257,7 @@ jQuery(() => {
     const stack = element('div', 'sseukssak-stack');
     stack.append(bar);
     const inputRegion = form.parentElement;
+    if (getComputedStyle(inputRegion).position === 'static') inputRegion.classList.add('sseukssak-dock-host');
     inputRegion.prepend(stack);
     const joinOocBar = () => {
         const ooc = document.getElementById('ooc-chat-container');
@@ -265,9 +267,8 @@ jQuery(() => {
     const placementObserver = new MutationObserver(joinOocBar);
     placementObserver.observe(inputRegion, { childList: true });
     // Keep the native textarea, caret and value, and extend its visual surface below it.
-    composer = element('div', 'sseukssak-composer');
-    input.before(composer);
-    composer.append(input);
+    composer = input.parentElement;
+    composer.classList.add('sseukssak-input-host');
     const mirror = element('div', 'sseukssak-mirror');
     mirror.setAttribute('aria-hidden', 'true');
     const mirrorContent = element('div', 'sseukssak-mirror-content');
