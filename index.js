@@ -1,4 +1,4 @@
-import { Generate, eventSource, event_types, saveSettingsDebounced, main_api,
+import { Generate, eventSource, event_types, saveSettingsDebounced,
     is_send_press, swipeState, showSwipeButtons } from '../../../../script.js';
 import { extension_settings } from '../../../extensions.js';
 import { callGenericPopup, POPUP_TYPE } from '../../../popup.js';
@@ -6,7 +6,7 @@ import { hasPendingFileAttachment } from '../../../chats.js';
 import { shouldSendOnEnter } from '../../../RossAscends-mods.js';
 import { is_group_generating } from '../../../group-chats.js';
 import { SWIPE_STATE } from '../../../constants.js';
-import { bracketPrompts, appendToChat } from './prompt.js';
+import { bracketPrompts } from './prompt.js';
 
 const KEY = 'sseukssak';
 const selected = new Set();
@@ -17,9 +17,7 @@ let composer;
 let syncPreview;
 let armed = null;
 let request = null;
-let currentType;
 let emptySending = false;
-const readyPrompts = new WeakSet();
 const allowedTypes = new Set([undefined, 'normal', 'regenerate', 'swipe', 'continue']);
 
 function save() {
@@ -61,7 +59,7 @@ function render() {
         });
         toggle.setAttribute('aria-pressed', String(selected.has(entry.id)));
         toggle.classList.toggle('sseukssak-active', selected.has(entry.id));
-        toggle.disabled = Boolean(request?.intercepted);
+        toggle.disabled = Boolean(request?.intercepted && (is_send_press || is_group_generating || emptySending));
         buttons.append(toggle);
     }
     const collapse = bar.querySelector('.sseukssak-collapse');
@@ -165,6 +163,7 @@ async function manage() {
 
 function arm() {
     if (!selected.size || is_send_press || is_group_generating || emptySending) return;
+    request = null;
     const token = {};
     armed = token;
     // Character loading can precede the generation events.
@@ -202,14 +201,12 @@ function onSend(event) {
 
 // Only direct main-chat UI actions arm the extension. Quiet/raw extension calls cannot arm it.
 globalThis.sseukssakIntercept = (chat, contextSize, abort, type) => {
-    if (!request || type !== request.type || !allowedTypes.has(type)) return;
-    if (request.chats.has(chat)) return;
-    request.chats.add(chat);
-    request.intercepted = true;
-    if (main_api === 'openai') return;
+    if (!request || request.intercepted || type !== request.type || !allowedTypes.has(type)) return;
     const index = chat.findLastIndex(message => message.is_user);
     if (index < 0) chat.push({ is_user: true, is_system: false, name: SillyTavern.getContext().name1, mes: request.suffix });
     else chat[index] = { ...chat[index], mes: `${chat[index].mes}\n\n${request.suffix}` };
+    request.intercepted = true;
+    render();
 };
 
 jQuery(() => {
@@ -311,33 +308,26 @@ jQuery(() => {
         if (event.target === input && event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && shouldSendOnEnter()) onSend(event);
         if (event.target.id === 'ooc-chat-input' && event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.repeat && event.target.value.trim()) arm();
     }, true);
-    eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
-        if (!dryRun) currentType = type;
-    });
     eventSource.on(event_types.GENERATION_AFTER_COMMANDS, (type, options, dryRun) => {
         if (dryRun || !armed || !allowedTypes.has(type)) return;
         armed = null;
-        request = { type, suffix: bracketPrompts(entriesSelected()), ids: [...selected], intercepted: false, chats: new WeakSet() };
+        request = { type, suffix: bracketPrompts(entriesSelected()), ids: [...selected], intercepted: false };
         render();
-    });
-    eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, ({ chat, dryRun }) => {
-        if (!dryRun && request?.intercepted && currentType === request.type) readyPrompts.add(chat);
     });
     eventSource.on(event_types.GENERATE_AFTER_DATA, (data, dryRun) => {
         if (dryRun || !request?.intercepted) return;
-        if (main_api === 'openai') {
-            if (!readyPrompts.has(data.prompt)) return;
-            // The final API message array is separate from the persisted chat.
-            data.prompt = structuredClone(data.prompt);
-            appendToChat(data.prompt, request.suffix);
-        } else if (!String(data.prompt ?? data.input ?? '').includes(request.suffix)) return;
+        const promptText = Array.isArray(data.prompt)
+            ? data.prompt.filter(message => message.role === 'user').map(message => Array.isArray(message.content)
+                ? message.content.map(part => part.text || '').join('\n')
+                : message.content || '').join('\n')
+            : String(data.prompt ?? data.input ?? '');
+        if (!promptText.includes(request.suffix)) return;
         for (const id of request.ids) selected.delete(id);
         request = null;
         render();
     });
-    for (const type of [event_types.GENERATION_ENDED, event_types.GENERATION_STOPPED]) {
-        eventSource.on(type, () => { request = null; armed = null; render(); });
-    }
+    eventSource.on(event_types.GENERATION_ENDED, () => render());
+    eventSource.on(event_types.GENERATION_STOPPED, () => { request = null; armed = null; render(); });
     eventSource.on(event_types.CHAT_CHANGED, () => {
         selected.clear();
         request = null;
