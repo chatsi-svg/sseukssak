@@ -1,9 +1,10 @@
-.sseukssak-bar, .sseukssak-toggles, .sseukssak-header, .sseukssak-row, .sseukssak-actions {
+.sseukssak-bar, .sseukssak-content, .sseukssak-toggles, .sseukssak-header, .sseukssak-row, .sseukssak-actions {
     display: flex;
     align-items: center;
     gap: 4px;
 }
 .sseukssak-bar { flex: 0 0 auto; flex-wrap: wrap; padding: 2px 4px; min-width: 0; }
+.sseukssak-content { flex: 1; min-width: 0; }
 .sseukssak-brand, .sseukssak-preview-control { display: inline-flex; align-items: center; gap: 5px; }
 .sseukssak-preview-control { white-space: nowrap; font-size: .85em; cursor: pointer; }
 .sseukssak-preview-toggle {
@@ -54,9 +55,10 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
-.sseukssak-preview[hidden], .sseukssak-editor[hidden] { display: none; }
+.sseukssak-preview[hidden], .sseukssak-editor[hidden], .sseukssak-content[hidden] { display: none; }
 .sseukssak-manager { text-align: start; }
 .sseukssak-header { justify-content: space-between; }
+.sseukssak-manager > .sseukssak-preview-control { margin-bottom: 10px; }
 .sseukssak-row { padding: 5px 0; border-bottom: 1px solid var(--SmartThemeBorderColor); }
 .sseukssak-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sseukssak-field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
