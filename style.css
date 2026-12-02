@@ -114,9 +114,16 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
 .sseukssak-preview-toggle:focus-visible { outline: 2px solid var(--SmartThemeBodyColor); outline-offset: 2px; }
 .sseukssak-toggles { flex: 1; flex-wrap: wrap; min-width: 0; }
 .sseukssak-button { margin: 0; width: auto; flex: 0 0 auto; min-height: 28px; }
-.sseukssak-toggles .sseukssak-button { max-width: 100%; overflow-wrap: anywhere; }
-.sseukssak-active {
-    background-color: var(--SmartThemeQuoteColor);
+.sseukssak-toggles .sseukssak-button {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 18%, var(--SmartThemeBlurTintColor));
+    border-color: color-mix(in srgb, var(--SmartThemeBodyColor) 35%, var(--SmartThemeBorderColor));
+    color: var(--SmartThemeBodyColor);
+    opacity: 1;
+}
+.sseukssak-toggles .sseukssak-button.sseukssak-active {
+    background-color: color-mix(in srgb, var(--SmartThemeQuoteColor) 92%, var(--SmartThemeBodyColor));
     color: var(--SmartThemeBlurTintColor);
 }
 .sseukssak-icon { width: 24px; height: 24px; object-fit: contain; filter: none; }
