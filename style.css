@@ -5,11 +5,12 @@
 }
 .sseukssak-stack {
     position: absolute;
-    bottom: 100%;
-    left: 0;
+    top: var(--sseukssak-dock-top, 0px);
+    left: var(--sseukssak-dock-left, 0px);
+    transform: translateY(-100%);
     box-sizing: border-box;
     flex: 0 0 auto;
-    width: 100%;
+    width: var(--sseukssak-dock-width, 100%);
     color: var(--SmartThemeBodyColor);
     background: transparent;
     border: 1px solid var(--SmartThemeBorderColor);
@@ -23,9 +24,10 @@
 .sseukssak-stack > #ooc-chat-container,
 body.no-blur .sseukssak-stack > #ooc-chat-container {
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 4px 0;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -33,22 +35,34 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
 }
-.sseukssak-bar { flex: 0 0 auto; flex-direction: column; align-items: stretch; gap: 0; padding: 2px 4px 0; min-width: 0; }
+.sseukssak-bar { flex: 0 0 auto; gap: 2px; padding: 1px 4px; min-width: 0; }
+.sseukssak-bar .sseukssak-button { display: inline-flex; align-items: center; justify-content: center; min-height: 20px; padding: 1px 4px; font-size: .75em; line-height: 1.15; }
+.sseukssak-bar .sseukssak-icon { width: 16px; height: 16px; }
+.sseukssak-stack > #ooc-chat-container .ooc-chat-row { gap: 3px; }
+.sseukssak-stack > #ooc-chat-container #ooc-chat-label {
+    min-height: 20px;
+    height: 20px;
+    min-width: 22px;
+    padding: 1px 4px;
+    font-size: .75em;
+    line-height: 1.2;
+}
 .sseukssak-bar > .sseukssak-collapse,
 .sseukssak-stack > #ooc-chat-container #ooc-chat-collapse {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 auto;
-    width: 24px;
-    height: 12px;
-    min-height: 12px;
-    margin: 0 auto;
+    order: -1;
+    flex: 0 0 10px;
+    width: 10px;
+    height: 14px;
+    min-height: 14px;
+    margin: 0;
     padding: 0;
     border: 0;
     background: transparent;
     box-shadow: none;
-    font-size: 10px;
+    font-size: 7px;
     line-height: 1;
 }
 .sseukssak-bar.sseukssak-collapsed,
@@ -56,26 +70,22 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
     min-height: 0;
     padding: 0;
 }
-.sseukssak-bar.sseukssak-collapsed > .sseukssak-collapse,
-.sseukssak-stack > #ooc-chat-container.ooc-chat-collapsed #ooc-chat-collapse {
+.sseukssak-bar.sseukssak-collapsed .sseukssak-content {
+    width: auto;
     flex: 0 0 auto;
-    width: 24px;
-    height: 12px;
-    min-height: 12px;
-    margin: 0 auto;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    font-size: 10px;
-    line-height: 1;
+}
+.sseukssak-stack > #ooc-chat-container.ooc-chat-collapsed .ooc-chat-row {
+    display: flex;
+    flex: 0 0 auto;
+    width: auto;
+}
+.sseukssak-stack > #ooc-chat-container.ooc-chat-collapsed :is(#ooc-chat-input, #ooc-chat-send) {
+    display: none;
 }
 .sseukssak-stack:has(> .sseukssak-collapsed):not(:has(> #ooc-chat-container:not([hidden]):not(.ooc-chat-hidden):not(.ooc-chat-collapsed))) {
     display: flex;
     align-items: center;
     width: fit-content;
-    left: 50%;
-    transform: translateX(-50%);
     border: 0;
     border-radius: 0;
 }
@@ -135,7 +145,7 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
 .sseukssak-preview {
     box-sizing: border-box;
     font: inherit;
-    font-size: calc(1em - 2px);
+    font-size: calc(1em - 3px);
     color: inherit;
     opacity: .65;
     background: transparent;
@@ -144,7 +154,7 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
-.sseukssak-preview[hidden], .sseukssak-mirror[hidden], .sseukssak-mirror-input[hidden], .sseukssak-editor[hidden], .sseukssak-content[hidden] { display: none; }
+.sseukssak-preview[hidden], .sseukssak-mirror[hidden], .sseukssak-mirror-input[hidden], .sseukssak-editor[hidden], .sseukssak-toggles[hidden] { display: none; }
 .sseukssak-manager { text-align: start; }
 .sseukssak-header { justify-content: space-between; }
 .sseukssak-manager > .sseukssak-preview-control { margin-bottom: 10px; }
