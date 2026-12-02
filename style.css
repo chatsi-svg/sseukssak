@@ -137,6 +137,11 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
     color: var(--SmartThemeBodyColor);
     box-shadow: inset 3px 0 0 var(--SmartThemeQuoteColor), inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeQuoteColor) 40%, transparent);
 }
+.sseukssak-toggles .sseukssak-button.sseukssak-continuous {
+    background-color: color-mix(in srgb, var(--SmartThemeUnderlineColor, var(--SmartThemeEmColor)) 55%, var(--SmartThemeBlurTintColor));
+    border-color: var(--SmartThemeUnderlineColor, var(--SmartThemeEmColor));
+    box-shadow: inset 3px 0 0 var(--SmartThemeUnderlineColor, var(--SmartThemeEmColor)), inset 0 0 0 1px var(--SmartThemeUnderlineColor, var(--SmartThemeEmColor));
+}
 .sseukssak-toggles .sseukssak-button:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor);
     outline-offset: 2px;
