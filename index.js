@@ -67,7 +67,7 @@ function render() {
     collapse.setAttribute('aria-label', collapse.title);
     collapse.setAttribute('aria-expanded', String(!settings.collapsed));
     preview.replaceChildren();
-    for (const entry of entriesSelected().filter(entry => entry.visible)) {
+    for (const entry of settings.previewEnabled ? entriesSelected() : []) {
         preview.append(element('div', 'sseukssak-preview-item', `[${entry.body}]`));
     }
     preview.hidden = !preview.childElementCount;
@@ -89,14 +89,6 @@ async function manage() {
         settings.entries.forEach((entry, index) => {
             const row = element('div', 'sseukssak-row');
             row.append(element('span', 'sseukssak-title', entry.title));
-            const eye = button(entry.visible ? '입력창 미리보기 숨기기' : '입력창 미리보기 표시', entry.visible ? 'fa-eye' : 'fa-eye-slash', () => {
-                entry.visible = !entry.visible;
-                save();
-                refresh();
-                render();
-            });
-            eye.setAttribute('aria-pressed', String(entry.visible));
-            row.append(eye);
             for (const [offset, icon, label] of [[-1, 'fa-arrow-up', '위로'], [1, 'fa-arrow-down', '아래로']]) {
                 const move = button(label, icon, () => {
                     const other = index + offset;
@@ -147,7 +139,7 @@ async function manage() {
             if (Object.values(values).some(value => !value)) return;
             const existing = settings.entries.find(item => item.id === editingId);
             if (existing) Object.assign(existing, values);
-            else settings.entries.push({ id: crypto.randomUUID(), ...values, visible: false });
+            else settings.entries.push({ id: crypto.randomUUID(), ...values });
             save();
             editor.hidden = true;
             refresh();
@@ -212,9 +204,15 @@ globalThis.sseukssakIntercept = (chat, contextSize, abort, type) => {
 jQuery(() => {
     const stored = extension_settings[KEY];
     settings = extension_settings[KEY] = {
-        entries: Array.isArray(stored?.entries) ? stored.entries.filter(entry => entry && typeof entry.id === 'string' && typeof entry.body === 'string') : [],
+        entries: Array.isArray(stored?.entries) ? stored.entries
+            .filter(entry => entry && typeof entry.id === 'string' && typeof entry.body === 'string')
+            .map(({ id, title, label, body }) => ({ id, title, label, body })) : [],
         collapsed: Boolean(stored?.collapsed),
+        previewEnabled: typeof stored?.previewEnabled === 'boolean'
+            ? stored.previewEnabled
+            : Boolean(Array.isArray(stored?.entries) && stored.entries.some(entry => entry?.visible)),
     };
+    if (stored?.previewEnabled === undefined) save();
     const input = document.getElementById('send_textarea');
     const form = document.getElementById('send_form');
     if (!input || !form) return;
@@ -223,14 +221,27 @@ jQuery(() => {
     const icon = element('img', 'sseukssak-icon');
     icon.src = new URL('./icon.png', import.meta.url).href;
     icon.alt = '';
-    manager.replaceChildren(icon);
+    manager.replaceChildren(icon, element('span', '', '쓱싹'));
+    manager.classList.add('sseukssak-brand');
+    const previewControl = element('label', 'sseukssak-preview-control');
+    const previewToggle = element('input', 'sseukssak-preview-toggle');
+    previewToggle.type = 'checkbox';
+    previewToggle.checked = settings.previewEnabled;
+    previewToggle.setAttribute('role', 'switch');
+    previewToggle.setAttribute('aria-label', '입력창 미리보기');
+    previewToggle.addEventListener('change', () => {
+        settings.previewEnabled = previewToggle.checked;
+        save();
+        render();
+    });
+    previewControl.append(element('span', '', '입력창 미리보기'), previewToggle);
     const collapse = button('접기', 'fa-chevron-up', () => {
         settings.collapsed = !settings.collapsed;
         save();
         render();
     });
     collapse.classList.add('sseukssak-collapse');
-    bar.append(manager, element('div', 'sseukssak-toggles'), collapse);
+    bar.append(manager, previewControl, element('div', 'sseukssak-toggles'), collapse);
     form.before(bar);
     // Overlay occupies reserved textarea padding without changing its value or parent.
     preview = element('div', 'sseukssak-preview');
