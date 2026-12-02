@@ -4,7 +4,7 @@
 
 1. SillyTavern 확장 메뉴의 확장 설치에서 `https://github.com/chatsi-svg/sseukssak.git`을 입력하세요.
 2. SillyTavern 페이지를 새로고침하세요.
-3. 입력창 아래의 그림 버튼을 눌러 제목, 토글 이름, 주입문을 저장하세요.
+3. 입력창 위의 그림 버튼을 눌러 제목, 토글 이름, 주입문을 저장하세요.
 4. 사용할 토글을 선택하고 평소처럼 입력 후 전송하세요. 입력이 비어 있으면 비행기 버튼만 눌러 새 답변을 받으세요.
 
 ZIP으로 수동 설치할 때는 `sseukssak` 폴더를 서버의 `public/scripts/extensions/third-party/`에 넣으세요. 서버에 설치하면 PC와 모바일 브라우저에서 같은 확장을 사용할 수 있습니다.
