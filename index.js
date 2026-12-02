@@ -108,20 +108,9 @@ async function manage() {
     function refresh() {
         list.replaceChildren();
         if (!settings.entries.length) list.append(element('p', '', '+ 버튼으로 주입문을 추가하세요.'));
-        settings.entries.forEach((entry, index) => {
+        settings.entries.forEach(entry => {
             const row = element('div', 'sseukssak-row');
             row.append(element('span', 'sseukssak-title', entry.title));
-            for (const [offset, icon, label] of [[-1, 'fa-arrow-up', '위로'], [1, 'fa-arrow-down', '아래로']]) {
-                const move = button(label, icon, () => {
-                    const other = index + offset;
-                    [settings.entries[index], settings.entries[other]] = [settings.entries[other], settings.entries[index]];
-                    save();
-                    refresh();
-                    render();
-                });
-                move.disabled = index + offset < 0 || index + offset >= settings.entries.length;
-                row.append(move);
-            }
             row.append(button('수정', 'fa-pen', () => edit(entry)), button('삭제', 'fa-trash', async () => {
                 const confirmed = await callGenericPopup('이 주입문을 삭제할까요?', POPUP_TYPE.CONFIRM);
                 if (confirmed !== 1) return;
