@@ -257,29 +257,16 @@ jQuery(() => {
     const stack = element('div', 'sseukssak-stack');
     stack.append(bar);
     const inputRegion = form.parentElement;
-    if (getComputedStyle(inputRegion).position === 'static') inputRegion.classList.add('sseukssak-dock-host');
-    inputRegion.prepend(stack);
-    const positionDock = () => {
-        const regionBox = inputRegion.getBoundingClientRect();
-        const formBox = form.getBoundingClientRect();
-        stack.style.setProperty('--sseukssak-dock-top', `${formBox.top - regionBox.top - inputRegion.clientTop + inputRegion.scrollTop}px`);
-        stack.style.setProperty('--sseukssak-dock-left', `${formBox.left - regionBox.left - inputRegion.clientLeft + inputRegion.scrollLeft}px`);
-        stack.style.setProperty('--sseukssak-dock-width', `${formBox.width}px`);
-    };
+    form.before(stack);
     const joinOocBar = () => {
         const ooc = document.getElementById('ooc-chat-container');
         if (ooc && ooc.parentElement !== stack) stack.append(ooc);
-        positionDock();
+        // Cue Card and other composer bars keep their space above this pair.
+        if (stack.nextElementSibling !== form) form.before(stack);
     };
     joinOocBar();
     const placementObserver = new MutationObserver(joinOocBar);
     placementObserver.observe(inputRegion, { childList: true });
-    const dockResizeObserver = new ResizeObserver(positionDock);
-    dockResizeObserver.observe(inputRegion);
-    dockResizeObserver.observe(form);
-    const dockStyleObserver = new MutationObserver(positionDock);
-    dockStyleObserver.observe(form, { attributes: true, attributeFilter: ['style', 'class'] });
-    dockStyleObserver.observe(inputRegion, { attributes: true, attributeFilter: ['style', 'class'] });
     // Keep the native textarea, caret and value, and extend its visual surface below it.
     composer = input.parentElement;
     composer.classList.add('sseukssak-input-host');
