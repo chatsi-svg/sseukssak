@@ -1,0 +1,292 @@
+import { Generate, eventSource, event_types, saveSettingsDebounced, main_api,
+    is_send_press, swipeState, showSwipeButtons } from '../../../../script.js';
+import { extension_settings } from '../../../extensions.js';
+import { callGenericPopup, POPUP_TYPE } from '../../../popup.js';
+import { hasPendingFileAttachment } from '../../../chats.js';
+import { shouldSendOnEnter } from '../../../RossAscends-mods.js';
+import { is_group_generating } from '../../../group-chats.js';
+import { SWIPE_STATE } from '../../../constants.js';
+import { bracketPrompts, appendToChat } from './prompt.js';
+
+const KEY = 'sseukssak';
+const selected = new Set();
+let settings;
+let bar;
+let preview;
+let armed = null;
+let request = null;
+let currentType;
+let emptySending = false;
+const readyPrompts = new WeakSet();
+const allowedTypes = new Set([undefined, 'normal', 'regenerate', 'swipe', 'continue']);
+
+function save() {
+    saveSettingsDebounced();
+}
+
+function entriesSelected() {
+    return [...selected].map(id => settings.entries.find(entry => entry.id === id)).filter(Boolean);
+}
+
+function element(tag, className, text) {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+function button(label, icon, action) {
+    const node = element('button', 'menu_button sseukssak-button');
+    node.type = 'button';
+    node.title = label;
+    node.setAttribute('aria-label', label);
+    if (icon) node.append(element('i', `fa-solid ${icon}`));
+    else node.textContent = label;
+    node.addEventListener('click', action);
+    return node;
+}
+
+function render() {
+    const buttons = bar.querySelector('.sseukssak-toggles');
+    buttons.replaceChildren();
+    for (const entry of settings.entries) {
+        if (settings.collapsed && !selected.has(entry.id)) continue;
+        const toggle = button(entry.label, null, () => {
+            if (selected.has(entry.id)) selected.delete(entry.id);
+            else selected.add(entry.id);
+            render();
+        });
+        toggle.setAttribute('aria-pressed', String(selected.has(entry.id)));
+        toggle.classList.toggle('sseukssak-active', selected.has(entry.id));
+        toggle.disabled = Boolean(request?.intercepted);
+        buttons.append(toggle);
+    }
+    const collapse = bar.querySelector('.sseukssak-collapse');
+    collapse.replaceChildren(element('i', `fa-solid ${settings.collapsed ? 'fa-chevron-down' : 'fa-chevron-up'}`));
+    collapse.title = settings.collapsed ? '펼치기' : '접기';
+    collapse.setAttribute('aria-label', collapse.title);
+    collapse.setAttribute('aria-expanded', String(!settings.collapsed));
+    preview.replaceChildren();
+    for (const entry of entriesSelected().filter(entry => entry.visible)) {
+        preview.append(element('div', 'sseukssak-preview-item', `[${entry.body}]`));
+    }
+    preview.hidden = !preview.childElementCount;
+}
+
+async function manage() {
+    const root = element('div', 'sseukssak-manager');
+    const header = element('div', 'sseukssak-header');
+    header.append(element('h3', '', '쓱싹'), button('추가', 'fa-plus', () => edit()));
+    const list = element('div', 'sseukssak-list');
+    const editor = element('form', 'sseukssak-editor');
+    editor.hidden = true;
+    root.append(header, list, editor);
+    let editingId;
+
+    function refresh() {
+        list.replaceChildren();
+        if (!settings.entries.length) list.append(element('p', '', '+ 버튼으로 주입문을 추가하세요.'));
+        settings.entries.forEach((entry, index) => {
+            const row = element('div', 'sseukssak-row');
+            row.append(element('span', 'sseukssak-title', entry.title));
+            const eye = button(entry.visible ? '입력창 미리보기 숨기기' : '입력창 미리보기 표시', entry.visible ? 'fa-eye' : 'fa-eye-slash', () => {
+                entry.visible = !entry.visible;
+                save();
+                refresh();
+                render();
+            });
+            eye.setAttribute('aria-pressed', String(entry.visible));
+            row.append(eye);
+            for (const [offset, icon, label] of [[-1, 'fa-arrow-up', '위로'], [1, 'fa-arrow-down', '아래로']]) {
+                const move = button(label, icon, () => {
+                    const other = index + offset;
+                    [settings.entries[index], settings.entries[other]] = [settings.entries[other], settings.entries[index]];
+                    save();
+                    refresh();
+                    render();
+                });
+                move.disabled = index + offset < 0 || index + offset >= settings.entries.length;
+                row.append(move);
+            }
+            row.append(button('수정', 'fa-pen', () => edit(entry)), button('삭제', 'fa-trash', async () => {
+                const confirmed = await callGenericPopup('이 주입문을 삭제할까요?', POPUP_TYPE.CONFIRM);
+                if (confirmed !== 1) return;
+                settings.entries = settings.entries.filter(item => item.id !== entry.id);
+                selected.delete(entry.id);
+                if (editingId === entry.id) editor.hidden = true;
+                save();
+                refresh();
+                render();
+            }));
+            list.append(row);
+        });
+    }
+
+    function edit(entry) {
+        editingId = entry?.id;
+        editor.replaceChildren();
+        const fields = {};
+        for (const [name, label, value] of [['title', '제목', entry?.title], ['label', '토글 이름', entry?.label], ['body', '주입문', entry?.body]]) {
+            const wrapper = element('label', 'sseukssak-field', label);
+            const input = element(name === 'body' ? 'textarea' : 'input', 'text_pole');
+            input.value = value || '';
+            input.required = true;
+            if (name === 'body') input.rows = 6;
+            wrapper.append(input);
+            fields[name] = input;
+            editor.append(wrapper);
+        }
+        const actions = element('div', 'sseukssak-actions');
+        const submit = button('저장', null, () => {});
+        submit.type = 'submit';
+        actions.append(submit, button('취소', null, () => { editor.hidden = true; }));
+        editor.append(actions);
+        editor.onsubmit = event => {
+            event.preventDefault();
+            const values = Object.fromEntries(Object.entries(fields).map(([name, input]) => [name, input.value.trim()]));
+            if (Object.values(values).some(value => !value)) return;
+            const existing = settings.entries.find(item => item.id === editingId);
+            if (existing) Object.assign(existing, values);
+            else settings.entries.push({ id: crypto.randomUUID(), ...values, visible: false });
+            save();
+            editor.hidden = true;
+            refresh();
+            render();
+        };
+        editor.hidden = false;
+        fields.title.focus();
+    }
+    refresh();
+    await callGenericPopup(root, POPUP_TYPE.TEXT, '', { wide: true, allowVerticalScrolling: true });
+}
+
+function arm() {
+    if (!selected.size || is_send_press || is_group_generating || emptySending) return;
+    const token = {};
+    armed = token;
+    // Character loading can precede the generation events.
+    setTimeout(() => { if (armed === token) armed = null; }, 30000);
+}
+
+async function sendEmpty() {
+    if (is_send_press || is_group_generating || emptySending || swipeState !== SWIPE_STATE.NONE) return;
+    arm();
+    emptySending = true;
+    try {
+        // Core automatic_trigger skips send_if_empty and creates a fresh reply.
+        await Generate('normal', { automatic_trigger: true });
+    } catch (error) {
+        console.error('[쓱싹] 생성 실패', error);
+        globalThis.toastr?.error('생성에 실패했습니다. API 연결과 오류 메시지를 확인하세요.', '쓱싹');
+    } finally {
+        emptySending = false;
+        request = null;
+        armed = null;
+        showSwipeButtons();
+        render();
+    }
+}
+
+function onSend(event) {
+    if (!selected.size || is_send_press || is_group_generating || emptySending) return;
+    const input = document.getElementById('send_textarea');
+    if (input.value === '' && !hasPendingFileAttachment()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        void sendEmpty();
+    } else arm();
+}
+
+// Only direct main-chat UI actions arm the extension. Quiet/raw extension calls cannot arm it.
+globalThis.sseukssakIntercept = (chat, contextSize, abort, type) => {
+    if (!request || type !== request.type || !allowedTypes.has(type)) return;
+    if (request.chats.has(chat)) return;
+    request.chats.add(chat);
+    request.intercepted = true;
+    if (main_api === 'openai') return;
+    const index = chat.findLastIndex(message => message.is_user);
+    if (index < 0) chat.push({ is_user: true, is_system: false, name: SillyTavern.getContext().name1, mes: request.suffix });
+    else chat[index] = { ...chat[index], mes: `${chat[index].mes}\n\n${request.suffix}` };
+};
+
+jQuery(() => {
+    const stored = extension_settings[KEY];
+    settings = extension_settings[KEY] = {
+        entries: Array.isArray(stored?.entries) ? stored.entries.filter(entry => entry && typeof entry.id === 'string' && typeof entry.body === 'string') : [],
+        collapsed: Boolean(stored?.collapsed),
+    };
+    const input = document.getElementById('send_textarea');
+    const form = document.getElementById('send_form');
+    if (!input || !form) return;
+    bar = element('div', 'sseukssak-bar');
+    const manager = button('쓱싹', null, () => void manage());
+    const icon = element('img', 'sseukssak-icon');
+    icon.src = new URL('./icon.png', import.meta.url).href;
+    icon.alt = '';
+    manager.replaceChildren(icon);
+    const collapse = button('접기', 'fa-chevron-up', () => {
+        settings.collapsed = !settings.collapsed;
+        save();
+        render();
+    });
+    collapse.classList.add('sseukssak-collapse');
+    bar.append(manager, element('div', 'sseukssak-toggles'), collapse);
+    form.after(bar);
+    // Overlay occupies reserved textarea padding without changing its value or parent.
+    preview = element('div', 'sseukssak-preview');
+    preview.setAttribute('aria-label', '선택한 주입문 미리보기');
+    input.parentElement.append(preview);
+    input.parentElement.classList.add('sseukssak-input-host');
+    const observer = new ResizeObserver(() => {
+        input.style.setProperty('--sseukssak-preview-height', `${preview.hidden ? 0 : preview.offsetHeight}px`);
+        preview.style.left = `${input.offsetLeft}px`;
+        preview.style.width = `${input.offsetWidth}px`;
+        preview.style.top = `${input.offsetTop + input.offsetHeight - preview.offsetHeight}px`;
+    });
+    observer.observe(preview);
+    observer.observe(input);
+    input.classList.add('sseukssak-input');
+
+    document.addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target.closest('#send_but')) onSend(event);
+        else if (event.target.closest('#option_regenerate, #option_continue, #mes_continue, .last_mes .swipe_right')) arm();
+    }, true);
+    document.addEventListener('keydown', event => {
+        if (event.target === input && event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && shouldSendOnEnter()) onSend(event);
+    }, true);
+    eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
+        if (!dryRun) currentType = type;
+    });
+    eventSource.on(event_types.GENERATION_AFTER_COMMANDS, (type, options, dryRun) => {
+        if (dryRun || !armed || !allowedTypes.has(type)) return;
+        armed = null;
+        request = { type, suffix: bracketPrompts(entriesSelected()), ids: [...selected], intercepted: false, chats: new WeakSet() };
+        render();
+    });
+    eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, ({ chat, dryRun }) => {
+        if (!dryRun && request?.intercepted && currentType === request.type) readyPrompts.add(chat);
+    });
+    eventSource.on(event_types.GENERATE_AFTER_DATA, (data, dryRun) => {
+        if (dryRun || !request?.intercepted) return;
+        if (main_api === 'openai') {
+            if (!readyPrompts.has(data.prompt)) return;
+            // The final API message array is separate from the persisted chat.
+            data.prompt = structuredClone(data.prompt);
+            appendToChat(data.prompt, request.suffix);
+        } else if (!String(data.prompt ?? data.input ?? '').includes(request.suffix)) return;
+        for (const id of request.ids) selected.delete(id);
+        request = null;
+        render();
+    });
+    for (const type of [event_types.GENERATION_ENDED, event_types.GENERATION_STOPPED]) {
+        eventSource.on(type, () => { request = null; armed = null; render(); });
+    }
+    eventSource.on(event_types.CHAT_CHANGED, () => {
+        selected.clear();
+        request = null;
+        armed = null;
+        render();
+    });
+    render();
+});
