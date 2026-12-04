@@ -6,16 +6,12 @@ import { hasPendingFileAttachment } from '../../../chats.js';
 import { shouldSendOnEnter } from '../../../RossAscends-mods.js';
 import { is_group_generating } from '../../../group-chats.js';
 import { SWIPE_STATE } from '../../../constants.js';
-import { copyText, getStringHash } from '../../../utils.js';
+import { copyText } from '../../../utils.js';
 import { bracketPrompts } from './prompt.js';
 
 const KEY = 'sseukssak';
 const SCAN_KEY = 'sseukssak_keyword_scan';
-const VERSION = '1.1.7';
-// This is a local UI lock, independent of server/account authentication.
-const DEVELOPER_PASSWORD_HASH = 304361603456167;
-const DEVELOPER_UNLOCK_KEY = 'sseukssak_developer_unlocked';
-let developerUnlocked = false;
+const VERSION = '1.1.8';
 const selected = new Map();
 let settings;
 let bar;
@@ -64,38 +60,9 @@ function developerReport() {
     return `${timingReport()}\n\n--- 단계별 로그 ---\n${JSON.stringify({ extension: KEY, version: VERSION, records }, null, 2)}`;
 }
 
-function developerIsUnlocked() {
-    try {
-        const stored = globalThis.localStorage?.getItem(DEVELOPER_UNLOCK_KEY);
-        if (stored !== undefined) developerUnlocked = stored === '1';
-    } catch { /* Retain the in-memory choice if browser storage is unavailable. */ }
-    return developerUnlocked;
-}
-
-function setDeveloperUnlocked(value) {
-    developerUnlocked = value;
-    try {
-        if (value) globalThis.localStorage?.setItem(DEVELOPER_UNLOCK_KEY, '1');
-        else globalThis.localStorage?.removeItem(DEVELOPER_UNLOCK_KEY);
-    } catch { /* The current page still remembers the choice. */ }
-}
-
 async function showDeveloperLog() {
     const root = element('div', 'sseukssak-manager sseukssak-developer');
-    const unlock = element('form', 'sseukssak-unlock');
-    const password = element('input', 'text_pole');
-    password.type = 'password';
-    password.autocomplete = 'off';
-    password.inputMode = 'numeric';
-    password.placeholder = '비밀번호';
-    password.setAttribute('aria-label', '제작자 비밀번호');
-    const open = button('열기', null, () => {});
-    open.type = 'submit';
-    const error = element('small', 'sseukssak-log-status');
-    error.setAttribute('role', 'status');
-    unlock.append(password, open, error);
     const panel = element('div', 'sseukssak-log-panel');
-    panel.hidden = true;
     const output = element('textarea', 'text_pole sseukssak-log-output');
     output.readOnly = true;
     output.rows = 18;
@@ -108,31 +75,10 @@ async function showDeveloperLog() {
         refresh();
         try { await copyText(output.value); status.textContent = '로그를 복사했어요.'; }
         catch { output.focus(); output.select(); status.textContent = '아래 로그를 선택했어요. 직접 복사해 주세요.'; }
-    }), button('잠그기', null, () => {
-        setDeveloperUnlocked(false);
-        panel.hidden = true;
-        output.value = '';
-        status.textContent = '';
-        unlock.hidden = false;
-        error.textContent = '';
-        password.focus();
     }));
     panel.append(actions, output, status);
-    const checkPassword = () => {
-        const matched = getStringHash(password.value) === DEVELOPER_PASSWORD_HASH;
-        password.value = '';
-        if (!matched) { error.textContent = '비밀번호가 맞지 않아요.'; password.focus(); return; }
-        setDeveloperUnlocked(true);
-        unlock.hidden = true;
-        panel.hidden = false;
-        refresh();
-    };
-    unlock.onsubmit = event => { event.preventDefault(); event.stopPropagation(); checkPassword(); };
-    password.addEventListener('keydown', event => {
-        if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); checkPassword(); }
-    });
-    root.append(element('h3', '', '제작자 로그'), unlock, panel);
-    if (developerIsUnlocked()) { unlock.hidden = true; panel.hidden = false; refresh(); }
+    root.append(element('h3', '', '제작자 로그'), panel);
+    refresh();
     await callGenericPopup(root, POPUP_TYPE.TEXT, '', { wide: true, allowVerticalScrolling: true });
 }
 
