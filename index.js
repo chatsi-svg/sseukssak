@@ -1,6 +1,6 @@
 import { Generate, eventSource, event_types, saveSettingsDebounced,
-    is_send_press, swipeState, showSwipeButtons } from '../../../../script.js';
-import { extension_settings } from '../../../extensions.js';
+    is_send_press, swipeState, showSwipeButtons, setExtensionPrompt, extension_prompt_types } from '../../../../script.js';
+import { extension_settings, getContext } from '../../../extensions.js';
 import { callGenericPopup, POPUP_TYPE } from '../../../popup.js';
 import { hasPendingFileAttachment } from '../../../chats.js';
 import { shouldSendOnEnter } from '../../../RossAscends-mods.js';
@@ -9,6 +9,7 @@ import { SWIPE_STATE } from '../../../constants.js';
 import { bracketPrompts } from './prompt.js';
 
 const KEY = 'sseukssak';
+const SCAN_KEY = 'sseukssak_keyword_scan';
 const selected = new Map();
 let settings;
 let bar;
@@ -22,6 +23,11 @@ const allowedTypes = new Set([undefined, 'normal', 'regenerate', 'swipe', 'conti
 
 function save() {
     saveSettingsDebounced();
+}
+
+function clearKeywordScan() {
+    const prompts = getContext().extensionPrompts;
+    if (prompts) delete prompts[SCAN_KEY];
 }
 
 function entriesSelected() {
@@ -169,6 +175,7 @@ async function manage() {
 
 function arm({ generationStarted = false } = {}) {
     if (!selected.size || emptySending || (!generationStarted && (is_send_press || is_group_generating))) return;
+    clearKeywordScan();
     request = null;
     const token = {};
     armed = token;
@@ -190,6 +197,7 @@ async function sendEmpty() {
         emptySending = false;
         request = null;
         armed = null;
+        clearKeywordScan();
         showSwipeButtons();
         render();
     }
@@ -212,6 +220,8 @@ globalThis.sseukssakIntercept = (chat, contextSize, abort, type) => {
     if (index < 0) chat.push({ is_user: true, is_system: false, name: SillyTavern.getContext().name1, mes: request.suffix });
     else chat[index] = { ...chat[index], mes: `${chat[index].mes}\n\n${request.suffix}` };
     request.intercepted = true;
+    // Scan-only input reaches WI at any enabled scan depth without a second model injection.
+    setExtensionPrompt(SCAN_KEY, request.suffix, extension_prompt_types.NONE, 0, true);
     render();
 };
 
@@ -315,6 +325,10 @@ jQuery(() => {
         if (event.target.id === 'ooc-chat-input' && event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.repeat && event.target.value.trim()) arm();
     }, true);
     eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
+        if (dryRun || !allowedTypes.has(type) || options?.quiet_prompt) {
+            clearKeywordScan();
+            return;
+        }
         if (!dryRun && !options?.automatic_trigger && ['swipe', 'regenerate'].includes(type)) arm({ generationStarted: true });
     });
     eventSource.on(event_types.GENERATION_AFTER_COMMANDS, (type, options, dryRun) => {
@@ -325,6 +339,7 @@ jQuery(() => {
     });
     eventSource.on(event_types.GENERATE_AFTER_DATA, (data, dryRun) => {
         if (dryRun || !request?.intercepted) return;
+        clearKeywordScan();
         const promptText = Array.isArray(data.prompt)
             ? data.prompt.filter(message => message.role === 'user').map(message => Array.isArray(message.content)
                 ? message.content.map(part => part.text || '').join('\n')
@@ -337,12 +352,14 @@ jQuery(() => {
         request = null;
         render();
     });
-    eventSource.on(event_types.GENERATION_ENDED, () => render());
-    eventSource.on(event_types.GENERATION_STOPPED, () => { request = null; armed = null; render(); });
+    eventSource.on(event_types.WORLDINFO_SCAN_DONE, clearKeywordScan);
+    eventSource.on(event_types.GENERATION_ENDED, () => { clearKeywordScan(); render(); });
+    eventSource.on(event_types.GENERATION_STOPPED, () => { clearKeywordScan(); request = null; armed = null; render(); });
     eventSource.on(event_types.CHAT_CHANGED, () => {
         selected.clear();
         request = null;
         armed = null;
+        clearKeywordScan();
         render();
     });
     render();
