@@ -200,11 +200,8 @@ body.no-blur .sseukssak-stack > #ooc-chat-container {
 .sseukssak-developer-button { font-size: 10px; min-height: 20px; padding: 2px 5px; opacity: .75; }
 .sseukssak-developer-button:hover { opacity: 1; }
 .sseukssak-manager > .sseukssak-actions { margin-top: 8px; }
-.sseukssak-unlock { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sseukssak-unlock > input { flex: 1; min-width: 120px; }
 .sseukssak-log-status { display: block; width: 100%; min-height: 1.2em; }
 .sseukssak-log-output { display: block; width: 100%; margin-top: 6px; font-size: .8em; white-space: pre; overflow: auto; }
-.sseukssak-unlock[hidden], .sseukssak-log-panel[hidden] { display: none; }
 @media (max-width: 600px) {
     .sseukssak-row { gap: 2px; flex-wrap: wrap; }
     .sseukssak-title { flex-basis: 100%; }
