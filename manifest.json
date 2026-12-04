@@ -1,11 +1,11 @@
 {
   "display_name": "쓱싹",
-  "loading_order": 100,
+  "loading_order": 1000,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "css": "style.css",
   "author": "Sseukssak",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "generate_interceptor": "sseukssakIntercept"
 }
