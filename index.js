@@ -6,11 +6,14 @@ import { hasPendingFileAttachment } from '../../../chats.js';
 import { shouldSendOnEnter } from '../../../RossAscends-mods.js';
 import { is_group_generating } from '../../../group-chats.js';
 import { SWIPE_STATE } from '../../../constants.js';
+import { copyText, getStringHash } from '../../../utils.js';
 import { bracketPrompts } from './prompt.js';
 
 const KEY = 'sseukssak';
 const SCAN_KEY = 'sseukssak_keyword_scan';
-const VERSION = '1.1.5';
+const VERSION = '1.1.6';
+// This is a local UI lock, independent of server/account authentication.
+const DEVELOPER_PASSWORD_HASH = 304361603456167;
 const selected = new Map();
 let settings;
 let bar;
@@ -51,16 +54,57 @@ function timingReport() {
     }), '시간은 이 브라우저에서 측정합니다. 주입 후 구간에는 다른 확장과 실리태번의 프롬프트 처리가 포함됩니다.'].join('\n\n');
 }
 
-globalThis.sseukssakTiming = timingReport;
+function developerReport() {
+    const records = timings.slice().reverse().map(row => ({
+        at: row.at, mode: row.mode, status: row.status, selections: row.selections,
+        events: Object.entries(row.points).map(([stage, at]) => ({ stage, elapsedMs: Math.round((at - row.points.send) * 1000) / 1000 })),
+    }));
+    return `${timingReport()}\n\n--- 단계별 로그 ---\n${JSON.stringify({ extension: KEY, version: VERSION, records }, null, 2)}`;
+}
 
-async function showTiming() {
-    const root = element('div', 'sseukssak-manager');
-    const output = element('textarea', 'text_pole');
-    output.value = timingReport();
+async function showDeveloperLog() {
+    const root = element('div', 'sseukssak-manager sseukssak-developer');
+    const unlock = element('form', 'sseukssak-unlock');
+    const password = element('input', 'text_pole');
+    password.type = 'password';
+    password.autocomplete = 'off';
+    password.inputMode = 'numeric';
+    password.placeholder = '비밀번호';
+    password.setAttribute('aria-label', '제작자 비밀번호');
+    const open = button('열기', null, () => {});
+    open.type = 'submit';
+    const error = element('small', 'sseukssak-log-status');
+    error.setAttribute('role', 'status');
+    unlock.append(password, open, error);
+    const panel = element('div', 'sseukssak-log-panel');
+    panel.hidden = true;
+    const output = element('textarea', 'text_pole sseukssak-log-output');
     output.readOnly = true;
     output.rows = 18;
-    output.style.width = '100%';
-    root.append(element('h3', '', '전송 시간 확인'), output);
+    output.setAttribute('aria-label', '쓱싹 제작자 로그');
+    const status = element('small', 'sseukssak-log-status');
+    status.setAttribute('role', 'status');
+    const refresh = () => { output.value = developerReport(); status.textContent = ''; };
+    const actions = element('div', 'sseukssak-actions');
+    actions.append(button('새로고침', null, refresh), button('로그 복사', null, async () => {
+        refresh();
+        try { await copyText(output.value); status.textContent = '로그를 복사했어요.'; }
+        catch { output.focus(); output.select(); status.textContent = '아래 로그를 선택했어요. 직접 복사해 주세요.'; }
+    }));
+    panel.append(actions, output, status);
+    const checkPassword = () => {
+        const matched = getStringHash(password.value) === DEVELOPER_PASSWORD_HASH;
+        password.value = '';
+        if (!matched) { error.textContent = '비밀번호가 맞지 않아요.'; password.focus(); return; }
+        unlock.hidden = true;
+        panel.hidden = false;
+        refresh();
+    };
+    unlock.onsubmit = event => { event.preventDefault(); event.stopPropagation(); checkPassword(); };
+    password.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); checkPassword(); }
+    });
+    root.append(element('h3', '', '제작자 로그'), unlock, panel);
     await callGenericPopup(root, POPUP_TYPE.TEXT, '', { wide: true, allowVerticalScrolling: true });
 }
 
@@ -155,7 +199,11 @@ async function manage() {
     const list = element('div', 'sseukssak-list');
     const editor = element('form', 'sseukssak-editor');
     editor.hidden = true;
-    root.append(header, previewControl, list, editor, button('전송 시간 확인', null, () => void showTiming()));
+    const developer = button('제작자 로그', null, () => void showDeveloperLog());
+    developer.classList.add('sseukssak-developer-button');
+    const footer = element('div', 'sseukssak-actions');
+    footer.append(developer);
+    root.append(header, previewControl, list, editor, footer);
     let editingId;
 
     function refresh() {
@@ -223,10 +271,12 @@ function arm({ generationStarted = false } = {}) {
     const token = {};
     armed = token;
     finishTiming('새 전송으로 종료');
-    timing = { mode: generationStarted ? '스와이프·재생성' : document.getElementById('send_textarea').value ? '일반 입력 + 쓱싹' : '빈 입력 + 쓱싹',
+    timing = { at: new Date().toISOString(), selections: { once: [...selected.values()].filter(state => state.mode === 'once').length,
+        continuous: [...selected.values()].filter(state => state.mode === 'continuous').length },
+        mode: generationStarted ? '스와이프·재생성' : document.getElementById('send_textarea').value ? '일반 입력 + 쓱싹' : '빈 입력 + 쓱싹',
         status: '진행 중', points: { send: performance.now() } };
     timings.push(timing);
-    if (timings.length > 3) timings.shift();
+    if (timings.length > 10) timings.shift();
     // Character loading can precede the generation events.
     setTimeout(() => { if (armed === token) { armed = null; finishTiming('생성 시작 전 만료'); } }, 30000);
 }
