@@ -217,7 +217,8 @@ function onSend(event) {
 globalThis.sseukssakIntercept = (chat, contextSize, abort, type) => {
     if (!request || request.intercepted || type !== request.type || !allowedTypes.has(type)) return;
     const index = chat.findLastIndex(message => message.is_user);
-    if (index < 0) chat.push({ is_user: true, is_system: false, name: SillyTavern.getContext().name1, mes: request.suffix });
+    // Empty sends are the current input, not an edit to an earlier RP turn.
+    if (request.newUserMessage || index < 0) chat.push({ is_user: true, is_system: false, name: getContext().name1, mes: request.suffix });
     else chat[index] = { ...chat[index], mes: `${chat[index].mes}\n\n${request.suffix}` };
     request.intercepted = true;
     // Scan-only input reaches WI at any enabled scan depth without a second model injection.
@@ -334,7 +335,8 @@ jQuery(() => {
     eventSource.on(event_types.GENERATION_AFTER_COMMANDS, (type, options, dryRun) => {
         if (dryRun || !armed || !allowedTypes.has(type)) return;
         armed = null;
-        request = { type, suffix: bracketPrompts(entriesSelected()), activations: [...selected], intercepted: false };
+        request = { type, suffix: bracketPrompts(entriesSelected()), activations: [...selected],
+            newUserMessage: emptySending && [undefined, 'normal'].includes(type), intercepted: false };
         render();
     });
     eventSource.on(event_types.GENERATE_AFTER_DATA, (data, dryRun) => {
