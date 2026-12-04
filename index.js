@@ -10,6 +10,7 @@ import { bracketPrompts } from './prompt.js';
 
 const KEY = 'sseukssak';
 const SCAN_KEY = 'sseukssak_keyword_scan';
+const VERSION = '1.1.5';
 const selected = new Map();
 let settings;
 let bar;
@@ -19,7 +20,49 @@ let syncPreview;
 let armed = null;
 let request = null;
 let emptySending = false;
+let timing = null;
+const timings = [];
 const allowedTypes = new Set([undefined, 'normal', 'regenerate', 'swipe', 'continue']);
+
+function markTiming(name) {
+    if (timing && timing.status === '진행 중' && timing.points[name] === undefined) timing.points[name] = performance.now();
+}
+
+function finishTiming(status) {
+    if (!timing || timing.status !== '진행 중') return;
+    markTiming('finished');
+    timing.status = status;
+}
+
+function timingReport() {
+    const intervals = [
+        ['send', 'started', '전송 → 생성 시작'],
+        ['started', 'commands', '생성 시작 → 명령 처리 후'],
+        ['commands', 'intercept', '명령 처리 후 → 쓱싹 진입'],
+        ['intercept', 'injected', '쓱싹 문구 삽입'],
+        ['injected', 'rendered', '쓱싹 화면 갱신'],
+        ['rendered', 'ready', '주입 후 → 최종 프롬프트'],
+    ];
+    if (!timings.length) return `쓱싹 ${VERSION}\n아직 전송 기록이 없습니다. 주입문을 선택하고 한 번 전송해 주세요.`;
+    return [`쓱싹 ${VERSION} · 최근 전송 시간`, ...timings.slice().reverse().map(row => {
+        const values = intervals.map(([start, end, label]) => `${label}: ${row.points[end] === undefined || row.points[start] === undefined ? '미도달' : `${((row.points[end] - row.points[start]) / 1000).toFixed(3)}초`}`);
+        const elapsed = ((row.points.ready ?? row.points.finished ?? performance.now()) - row.points.send) / 1000;
+        return `${row.mode} · ${row.status}\n${values.join('\n')}\n전송부터 합계: ${elapsed.toFixed(3)}초`;
+    }), '시간은 이 브라우저에서 측정합니다. 주입 후 구간에는 다른 확장과 실리태번의 프롬프트 처리가 포함됩니다.'].join('\n\n');
+}
+
+globalThis.sseukssakTiming = timingReport;
+
+async function showTiming() {
+    const root = element('div', 'sseukssak-manager');
+    const output = element('textarea', 'text_pole');
+    output.value = timingReport();
+    output.readOnly = true;
+    output.rows = 18;
+    output.style.width = '100%';
+    root.append(element('h3', '', '전송 시간 확인'), output);
+    await callGenericPopup(root, POPUP_TYPE.TEXT, '', { wide: true, allowVerticalScrolling: true });
+}
 
 function save() {
     saveSettingsDebounced();
@@ -112,7 +155,7 @@ async function manage() {
     const list = element('div', 'sseukssak-list');
     const editor = element('form', 'sseukssak-editor');
     editor.hidden = true;
-    root.append(header, previewControl, list, editor);
+    root.append(header, previewControl, list, editor, button('전송 시간 확인', null, () => void showTiming()));
     let editingId;
 
     function refresh() {
@@ -179,8 +222,13 @@ function arm({ generationStarted = false } = {}) {
     request = null;
     const token = {};
     armed = token;
+    finishTiming('새 전송으로 종료');
+    timing = { mode: generationStarted ? '스와이프·재생성' : document.getElementById('send_textarea').value ? '일반 입력 + 쓱싹' : '빈 입력 + 쓱싹',
+        status: '진행 중', points: { send: performance.now() } };
+    timings.push(timing);
+    if (timings.length > 3) timings.shift();
     // Character loading can precede the generation events.
-    setTimeout(() => { if (armed === token) armed = null; }, 30000);
+    setTimeout(() => { if (armed === token) { armed = null; finishTiming('생성 시작 전 만료'); } }, 30000);
 }
 
 async function sendEmpty() {
@@ -191,9 +239,11 @@ async function sendEmpty() {
         // Core automatic_trigger skips send_if_empty and creates a fresh reply.
         await Generate('normal', { automatic_trigger: true });
     } catch (error) {
+        finishTiming('생성 오류');
         console.error('[쓱싹] 생성 실패', error);
         globalThis.toastr?.error('생성에 실패했습니다. API 연결과 오류 메시지를 확인하세요.', '쓱싹');
     } finally {
+        finishTiming('생성 종료');
         emptySending = false;
         request = null;
         armed = null;
@@ -216,6 +266,7 @@ function onSend(event) {
 // Only direct main-chat UI actions arm the extension. Quiet/raw extension calls cannot arm it.
 globalThis.sseukssakIntercept = (chat, contextSize, abort, type) => {
     if (!request || request.intercepted || type !== request.type || !allowedTypes.has(type)) return;
+    markTiming('intercept');
     const index = chat.findLastIndex(message => message.is_user);
     // Empty sends are the current input, not an edit to an earlier RP turn.
     if (request.newUserMessage || index < 0) chat.push({ is_user: true, is_system: false, name: getContext().name1, mes: request.suffix });
@@ -223,7 +274,9 @@ globalThis.sseukssakIntercept = (chat, contextSize, abort, type) => {
     request.intercepted = true;
     // Scan-only input reaches WI at any enabled scan depth without a second model injection.
     setExtensionPrompt(SCAN_KEY, request.suffix, extension_prompt_types.NONE, 0, true);
+    markTiming('injected');
     render();
+    markTiming('rendered');
 };
 
 jQuery(() => {
@@ -331,9 +384,11 @@ jQuery(() => {
             return;
         }
         if (!dryRun && !options?.automatic_trigger && ['swipe', 'regenerate'].includes(type)) arm({ generationStarted: true });
+        if (armed) markTiming('started');
     });
     eventSource.on(event_types.GENERATION_AFTER_COMMANDS, (type, options, dryRun) => {
         if (dryRun || !armed || !allowedTypes.has(type)) return;
+        markTiming('commands');
         armed = null;
         request = { type, suffix: bracketPrompts(entriesSelected()), activations: [...selected],
             newUserMessage: emptySending && [undefined, 'normal'].includes(type), intercepted: false };
@@ -348,6 +403,8 @@ jQuery(() => {
                 : message.content || '').join('\n')
             : String(data.prompt ?? data.input ?? '');
         if (!promptText.includes(request.suffix)) return;
+        markTiming('ready');
+        finishTiming('프롬프트 완성');
         for (const [id, state] of request.activations) {
             if (state.mode === 'once' && selected.get(id) === state) selected.delete(id);
         }
@@ -356,8 +413,9 @@ jQuery(() => {
     });
     eventSource.on(event_types.WORLDINFO_SCAN_DONE, clearKeywordScan);
     eventSource.on(event_types.GENERATION_ENDED, () => { clearKeywordScan(); render(); });
-    eventSource.on(event_types.GENERATION_STOPPED, () => { clearKeywordScan(); request = null; armed = null; render(); });
+    eventSource.on(event_types.GENERATION_STOPPED, () => { finishTiming('전송 중단'); clearKeywordScan(); request = null; armed = null; render(); });
     eventSource.on(event_types.CHAT_CHANGED, () => {
+        finishTiming('채팅 전환');
         selected.clear();
         request = null;
         armed = null;
