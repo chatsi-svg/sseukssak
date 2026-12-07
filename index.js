@@ -11,7 +11,7 @@ import { bracketPrompts } from './prompt.js';
 
 const KEY = 'sseukssak';
 const SCAN_KEY = 'sseukssak_keyword_scan';
-const VERSION = '1.1.8';
+const VERSION = '1.1.9';
 const selected = new Map();
 let settings;
 let bar;
@@ -296,6 +296,10 @@ globalThis.sseukssakIntercept = (chat, contextSize, abort, type) => {
     if (request.newUserMessage || index < 0) chat.push({ is_user: true, is_system: false, name: getContext().name1, mes: request.suffix });
     else chat[index] = { ...chat[index], mes: `${chat[index].mes}\n\n${request.suffix}` };
     request.intercepted = true;
+    // The request now owns its copy, even if another extension reformats it later.
+    for (const [id, state] of request.activations) {
+        if (state.mode === 'once' && selected.get(id) === state) selected.delete(id);
+    }
     // Scan-only input reaches WI at any enabled scan depth without a second model injection.
     setExtensionPrompt(SCAN_KEY, request.suffix, extension_prompt_types.NONE, 0, true);
     markTiming('injected');
@@ -429,10 +433,14 @@ jQuery(() => {
         if (!promptText.includes(request.suffix)) return;
         markTiming('ready');
         finishTiming('프롬프트 완성');
-        for (const [id, state] of request.activations) {
-            if (state.mode === 'once' && selected.get(id) === state) selected.delete(id);
-        }
         request = null;
+        render();
+    });
+    eventSource.on(event_types.MESSAGE_RECEIVED, (_id, type) => {
+        if (!request?.intercepted || (type ?? 'normal') !== (request.type ?? 'normal')) return;
+        finishTiming('답변 수신 · 최종 문구 미확인');
+        request = null;
+        clearKeywordScan();
         render();
     });
     eventSource.on(event_types.WORLDINFO_SCAN_DONE, clearKeywordScan);
